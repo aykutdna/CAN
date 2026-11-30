@@ -82,6 +82,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <label>IFTTT olayları — her satıra: olay_adi = ne yapar<textarea id="ife" rows="4" placeholder="salon_isik_ac = Salon ışığını aç&#10;salon_isik_kapat = Salon ışığını kapat"></textarea></label>
     <label>Konuşmanız bitti saymadan önce bekleme: <span id="silv"></span> sn<input id="sil" type="range" min="0.6" max="3" step="0.1"></label>
     <label class="row"><input id="auto" type="checkbox"> Cevaptan sonra otomatik dinlemeye geç</label>
+    <div class="row"><button type="button" id="iftest">IFTTT testi: isik_ac</button></div>
     <div class="row"><button type="button" id="reset">Sensör kaydını sıfırla</button><button type="button" id="clear">Sohbeti temizle</button></div>
     <p class="note">Anahtar yalnızca bu telefonun tarayıcısında saklanır ve doğrudan Anthropic'e gönderilir. Bu sayfa kişisel deneme içindir; anahtarınızı başkasıyla paylaşmayın.</p>
   </div>
@@ -100,8 +101,8 @@ $('model').onchange=e=>{cfg.model=e.target.value;store.set('model',cfg.model)};
 $('sil').oninput=e=>{cfg.sil=parseFloat(e.target.value);$('silv').textContent=cfg.sil.toFixed(1);store.set('sil',cfg.sil)};
 $('auto').onchange=e=>{cfg.auto=e.target.checked;store.set('auto',cfg.auto?'1':'0')};
 cfg.ifk=store.get('ifk','');cfg.ife=store.get('ife','');$('ifk').value=cfg.ifk;$('ife').value=cfg.ife;
-$('ifk').onchange=e=>{cfg.ifk=e.target.value.trim();store.set('ifk',cfg.ifk)};
-$('ife').onchange=e=>{cfg.ife=e.target.value;store.set('ife',cfg.ife)};
+$('ifk').oninput=e=>{cfg.ifk=e.target.value.trim();store.set('ifk',cfg.ifk)};
+$('ife').oninput=e=>{cfg.ife=e.target.value;store.set('ife',cfg.ife)};
 if(!cfg.key)$('setd').open=true;
 
 const warns=[];
@@ -225,7 +226,8 @@ function tools(){const ev=iftttEvents();if(!cfg.ifk||!ev.length)return TOOLS;
   return TOOLS.concat([{name:'ifttt_tetikle',description:'Kullanıcının IFTTT otomasyonlarını tetikler (ör. evdeki Philips Hue ışıkları). Yalnızca kullanıcı açıkça istediğinde çağır. Tanımlı olaylar: '+ev.map(e=>e.name+' = '+(e.desc||'açıklama yok')).join('; '),input_schema:{type:'object',properties:{olay:{type:'string',enum:ev.map(e=>e.name)}},required:['olay']}}])}
 async function fireIfttt(olay){
   if(!iftttEvents().some(e=>e.name===olay))return{hata:'tanımsız olay: '+olay};
-  try{await fetch('https://maker.ifttt.com/trigger/'+encodeURIComponent(olay)+'/with/key/'+encodeURIComponent(cfg.ifk),{method:'POST',mode:'no-cors'});
+  const url='https://maker.ifttt.com/trigger/'+encodeURIComponent(olay)+'/with/key/'+encodeURIComponent(cfg.ifk);
+  try{try{await fetch(url,{method:'POST',mode:'no-cors'})}catch(e){const im=new Image();im.src=url}
     addLog('t','IFTTT tetiklendi: '+olay);
     return{durum:'istek gönderildi',olay,not:'Tarayıcı IFTTT yanıtını okuyamıyor; işlem birkaç saniye içinde gerçekleşmeli.'}}
   catch(e){return{hata:'istek gönderilemedi: '+e.message}}}
@@ -347,6 +349,7 @@ orb.onclick=()=>{
   else startListen();
 };
 $('tf').onsubmit=e=>{e.preventDefault();const v=$('ti').value;$('ti').value='';if(!started)boot();ask(v)};
+$('iftest').onclick=async()=>{if(!cfg.ifk){addLog('t','IFTTT anahtarı boş.');return}const ev=iftttEvents().map(e=>e.name);addLog('t','Tanımlı olaylar: '+(ev.join(', ')||'yok')+' · anahtar: '+cfg.ifk.slice(0,4)+'…'+cfg.ifk.slice(-3)+' ('+cfg.ifk.length+' karakter)');const r=await fireIfttt('isik_ac');addLog('t','Test sonucu: '+JSON.stringify(r))};
 $('reset').onclick=()=>{resetData();addLog('t','Sensör kaydı sıfırlandı.')};
 $('clear').onclick=()=>{interrupt();hist=[];$('log').textContent='';setState(started?'idle':'idle',started?'Hazır — konuşmak için dokunun':null);if(!started)orb.textContent='Başlat'};
 })();
