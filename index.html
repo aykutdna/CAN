@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Yol Asistanı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sakin, kısa, sürücü dostu
+   IDEA: araç gösterge paneli — tek büyük düğme ve birkaç gösterge
+   PICTURE: konuşma durumunu renkle gösteren büyük halka
+   COLOUR/TYPE: grafit zemin, sinyal turuncusu vurgu; Barlow
+   LAYOUT: tek sütun, başparmakla erişilebilir */
+:root{color-scheme:light dark;--bg:light-dark(#f2efe9,#101418);--panel:light-dark(#fff,#181e24);--ink:light-dark(#15191d,#ece8e1);--mute:light-dark(#5d646b,#8d969e);--acc:#ff5a36;--ok:#2fb3a1;--line:light-dark(#dcd6cc,#262e36)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px,env(safe-area-inset-left));overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:16px 0 32px;display:grid;gap:16px}
+h1{font-size:22px;font-weight:600;margin:4px 0 0;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+h1 small{font-size:13px;color:var(--mute);font-weight:500}
+.stage{display:grid;place-items:center;gap:10px;padding:8px 0}
+#orb{width:min(62vw,250px);aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 35% 30%,#ffffff2e,transparent 60%),var(--orb,#3a444e);color:#fff;font:600 21px/1.2 Barlow,system-ui,sans-serif;box-shadow:0 0 0 10px color-mix(in srgb,var(--orb,#3a444e) 25%,transparent),0 18px 40px #0005;transition:background .3s,box-shadow .3s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#orb[data-s=listening]{--orb:var(--acc);animation:pulse 1.4s ease-in-out infinite}
+#orb[data-s=thinking]{--orb:#6c5ce7}
+#orb[data-s=speaking]{--orb:var(--ok)}
+@keyframes pulse{50%{box-shadow:0 0 0 22px color-mix(in srgb,var(--acc) 18%,transparent),0 18px 40px #0005}}
+@media(prefers-reduced-motion:reduce){#orb{animation:none!important}}
+#status{font-size:15px;color:var(--mute);min-height:1.5em;text-align:center}
+#live{font-size:17px;text-align:center;min-height:1.5em}
+.gauges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.g b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.g span{font-size:13px;color:var(--mute)}
+#log{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:38vh;overflow-y:auto;display:grid;gap:8px}
+#log:empty::before{content:"Konuşma burada görünecek.";color:var(--mute);font-size:14px}
+.m{font-size:15px;overflow-wrap:anywhere}.m.u{color:var(--mute)}.m.u::before{content:"Siz: ";font-weight:600}.m.a::before{content:"Asistan: ";font-weight:600;color:var(--acc)}.m.t{font-size:13px;color:var(--mute)}
+form{display:flex;gap:8px}
+input,select,button{font:inherit;font-size:16px}
+input[type=text],input[type=password],select{flex:1;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+.set{display:grid;gap:12px;margin-top:10px}
+.set label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.set label.row{display:flex}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin:0}
+.warn{background:color-mix(in srgb,var(--acc) 14%,var(--panel));border:1px solid var(--acc);border-radius:12px;padding:10px 12px;font-size:14px}
+@media(max-width:400px){.gauges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<h1>Yol Asistanı <small>prototip · telefon sensörleri</small></h1>
+<div id="warn" class="warn" hidden></div>
+<div class="stage">
+  <button id="orb" data-s="idle">Başlat</button>
+  <div id="status">Sensörleri açmak için dokunun</div>
+  <div id="live"></div>
+</div>
+<div class="gauges">
+  <div class="g"><b id="gSpd">–</b><span>km/sa</span></div>
+  <div class="g"><b id="gAcc">–</b><span>yatay ivme, g</span></div>
+  <div class="g"><b id="gGps">–</b><span>GPS doğruluğu, m</span></div>
+  <div class="g"><b id="gDur">0:00</b><span>kayıt süresi</span></div>
+</div>
+<div id="log"></div>
+<form id="tf"><input id="ti" type="text" placeholder="Yazarak sorun…" autocomplete="off" enterkeyhint="send"><button class="pri">Gönder</button></form>
+<details id="setd">
+  <summary>Ayarlar</summary>
+  <div class="set">
+    <label>Anthropic API anahtarı<input id="key" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
+    <label>Model<select id="model"><option value="claude-haiku-5-5">Haiku 5.5 — hızlı</option><option value="claude-sonnet-5-5">Sonnet 5.5 — daha derin</option></select></label>
+    <label>Konuşmanız bitti saymadan önce bekleme: <span id="silv"></span> sn<input id="sil" type="range" min="0.6" max="3" step="0.1"></label>
+    <label class="row"><input id="auto" type="checkbox"> Cevaptan sonra otomatik dinlemeye geç</label>
+    <div class="row"><button type="button" id="reset">Sensör kaydını sıfırla</button><button type="button" id="clear">Sohbeti temizle</button></div>
+    <p class="note">Anahtar yalnızca bu telefonun tarayıcısında saklanır ve doğrudan Anthropic'e gönderilir. Bu sayfa kişisel deneme içindir; anahtarınızı başkasıyla paylaşmayın.</p>
+  </div>
+</details>
+<p class="note">Telefon tutucuda sabit ve ekran açık kalmalı. Sürüş sırasında ekranla uğraşmayın; konuşmayı sesle yönetin. Asistan konuşurken sözünü kesmek için halkaya dokunun.</p>
+</main>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const orb=$('orb');
+const store={get(k,d){try{const v=localStorage.getItem('ya_'+k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('ya_'+k,String(v))}catch(e){}}};
+const cfg={key:store.get('key',''),model:store.get('model','claude-haiku-5-5'),sil:parseFloat(store.get('sil','1.4')),auto:store.get('auto','1')==='1'};
+$('key').value=cfg.key;$('model').value=cfg.model;$('sil').value=cfg.sil;$('silv').textContent=cfg.sil.toFixed(1);$('auto').checked=cfg.auto;
+$('key').onchange=e=>{cfg.key=e.target.value.trim();store.set('key',cfg.key)};
+$('model').onchange=e=>{cfg.model=e.target.value;store.set('model',cfg.model)};
+$('sil').oninput=e=>{cfg.sil=parseFloat(e.target.value);$('silv').textContent=cfg.sil.toFixed(1);store.set('sil',cfg.sil)};
+$('auto').onchange=e=>{cfg.auto=e.target.checked;store.set('auto',cfg.auto?'1':'0')};
+if(!cfg.key)$('setd').open=true;
+
+const warns=[];
+function warn(t){if(warns.includes(t))return;warns.push(t);$('warn').textContent=warns.join(' ');$('warn').hidden=false}
+if(!window.isSecureContext)warn('Sayfa HTTPS üzerinden açılmadığı için konum, sensör ve mikrofon çalışmaz.');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)warn('Bu tarayıcı konuşma tanımayı desteklemiyor. iPhone’da sayfayı Safari ile açın; şimdilik yazarak sorabilirsiniz.');
+
+// ---------------- sensör verisi ----------------
+const now=()=>Date.now()/1000;
+let start=null;
+const M=[],G=[],EV=[],PEND=[];
+const S={g:[0,0,-9.81],h:0,vPeak:0,yaw:0,lat:0,tilt:null,comp:null,motionOK:false,gpsOK:false};
+const trip={dist:0,moving:0,maxSpd:0,stops:0,state:'stop',stopSince:null,counted:true};
+function resetData(){M.length=0;G.length=0;EV.length=0;PEND.length=0;start=now();Object.assign(trip,{dist:0,moving:0,maxSpd:0,stops:0,state:'stop',stopSince:null,counted:true})}
+function trim(arr,maxAge){const t=now();let i=0;while(i<arr.length&&t-arr[i].t>maxAge)i++;if(i)arr.splice(0,i)}
+function hav(a,b){const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function spdNow(){const p=G[G.length-1];return p&&now()-p.t<5?p.spd:0}
+function spdAt(t){let s=G.length?G[0].spd:0;for(const p of G){if(p.t<=t)s=p.spd;else break}return s}
+
+function onPos(p){
+  const c=p.coords,t=now(),prev=G[G.length-1];
+  let spd=(c.speed!=null&&c.speed>=0)?c.speed:null;
+  const pt={t,lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude,hdg:c.heading,spd:0};
+  if(prev){const d=hav(prev,pt),dt=t-prev.t;
+    if(spd===null&&dt>0)spd=c.accuracy<30?d/dt:0;
+    if(c.accuracy<30&&d>2&&dt>0&&d/dt<70)trip.dist+=d;
+    if(dt>0&&dt<10&&(spd||0)>1.5)trip.moving+=dt;}
+  pt.spd=spd||0;G.push(pt);S.gpsOK=true;
+  if(pt.spd>trip.maxSpd)trip.maxSpd=pt.spd;
+  if(pt.spd>2){trip.state='move';trip.stopSince=null}
+  else if(pt.spd<0.5&&trip.state==='move'){trip.state='stop';trip.stopSince=t;trip.counted=false}
+  if(trip.state==='stop'&&!trip.counted&&trip.stopSince!==null&&t-trip.stopSince>5){trip.stops++;trip.counted=true}
+  trim(G,4000);
+}
+function onMotion(e){
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  S.motionOK=true;
+  const g=S.g,k=0.02;g[0]+=k*(a.x-g[0]);g[1]+=k*(a.y-g[1]);g[2]+=k*(a.z-g[2]);
+  const gn=Math.hypot(g[0],g[1],g[2])||1,u=[g[0]/gn,g[1]/gn,g[2]/gn];
+  const la=e.acceleration;
+  const l=(la&&la.x!=null)?[la.x,la.y,la.z]:[a.x-g[0],a.y-g[1],a.z-g[2]];
+  const vd=l[0]*u[0]+l[1]*u[1]+l[2]*u[2];
+  const h=Math.hypot(l[0]-vd*u[0],l[1]-vd*u[1],l[2]-vd*u[2]);
+  S.h+=0.15*(h-S.h);
+  S.vPeak=Math.max(S.vPeak,Math.abs(vd));
+  const r=e.rotationRate;
+  if(r&&r.alpha!=null){const yaw=(r.beta||0)*u[0]+(r.gamma||0)*u[1]+(r.alpha||0)*u[2];S.yaw+=0.2*(yaw-S.yaw)}
+}
+function onOri(e){if(e.beta!=null)S.tilt={on_arka_derece:r1(e.beta),yan_derece:r1(e.gamma)};if(e.webkitCompassHeading!=null)S.comp=r1(e.webkitCompassHeading)}
+
+let evState=null,lastBump=0;
+function addEv(e){EV.push(e);if(EV.length>500)EV.shift();addLog('t','Olay: '+e.type+' · '+(e.peak/9.81).toFixed(2)+' g · '+Math.round(e.spd*3.6)+' km/sa')}
+function detect(t,v,latA){
+  const h=S.h;
+  if(!evState){if(h>3.0)evState={t0:t,peak:h,latPeak:Math.abs(latA)}}
+  else{evState.peak=Math.max(evState.peak,h);evState.latPeak=Math.max(evState.latPeak,Math.abs(latA));
+    if(h<2.0){if(t-evState.t0>=0.3)PEND.push({...evState,tEnd:t});evState=null}}
+  for(let i=PEND.length-1;i>=0;i--){const p=PEND[i];if(t-p.tEnd<1.5)continue;PEND.splice(i,1);
+    const s0=spdAt(p.t0-1),dv=spdAt(p.tEnd+1.5)-s0;
+    const type=dv<-1.5?'sert fren':dv>1.5?'sert hızlanma':p.latPeak>2.5?'sert viraj':'ani hareket';
+    addEv({t:p.t0,type,peak:p.peak,dur:p.tEnd-p.t0,spd:s0})}
+  const vp=M.length?M[M.length-1].v:0;
+  if(vp>4.5&&t-lastBump>1.5&&v>2){lastBump=t;const p=G[G.length-1];addEv({t,type:'yol darbesi',peak:vp,spd:v,lat:p&&p.lat,lon:p&&p.lon})}
+}
+let listenT0=0;
+setInterval(()=>{
+  const t=now();
+  if(listening&&!heard().length&&t-listenT0>25){stopListen();setState('idle','Hazır — konuşmak için dokunun')}
+  if(!start)return;
+  const v=spdNow(),latA=v*S.yaw*Math.PI/180;S.lat=latA;
+  if(S.motionOK){M.push({t,h:S.h,v:S.vPeak,yaw:S.yaw,lat:latA});S.vPeak=0;if(M.length%50===0)trim(M,3600)}
+  detect(t,v,latA);
+},100);
+setInterval(()=>{
+  const p=G[G.length-1];
+  $('gSpd').textContent=S.gpsOK?Math.round(spdNow()*3.6):'–';
+  $('gAcc').textContent=S.motionOK?(S.h/9.81).toFixed(2):'–';
+  $('gGps').textContent=p?Math.round(p.acc):'–';
+  const d=start?Math.round(now()-start):0;$('gDur').textContent=Math.floor(d/60)+':'+String(d%60).padStart(2,'0');
+},500);
+
+// ---------------- araçlar (Claude'un menüsü) ----------------
+function r1(x){return x==null||isNaN(x)?null:Math.round(x*10)/10}
+function r2(x){return x==null||isNaN(x)?null:Math.round(x*100)/100}
+const SIG={
+  hiz_kmh:{src:G,f:p=>p.spd*3.6,u:'km/sa'},
+  rakim_m:{src:G,f:p=>p.alt,u:'m'},
+  gps_dogruluk_m:{src:G,f:p=>p.acc,u:'m'},
+  yatay_ivme:{src:M,f:p=>p.h,u:'m/s²'},
+  dikey_ivme_tepe:{src:M,f:p=>p.v,u:'m/s² (0,1 s pencerede tepe)'},
+  yanal_ivme:{src:M,f:p=>p.lat,u:'m/s² (GPS hızı × yaw hızı tahmini)'},
+  yaw_hizi:{src:M,f:p=>p.yaw,u:'°/s'}
+};
+function snapshot(){const p=G[G.length-1],t=now();
+  return{saat:new Date().toLocaleTimeString('tr-TR'),hiz_kmh:r1(spdNow()*3.6),
+    gps:p?{dogruluk_m:r1(p.acc),rakim_m:r1(p.alt),yon_derece:r1(p.hdg),son_guncelleme_s_once:r1(t-p.t)}:'GPS verisi yok',
+    yatay_ivme_ms2:r2(S.h),yatay_ivme_g:r2(S.h/9.81),yanal_ivme_tahmini_ms2:r2(S.lat),yaw_hizi_derece_s:r1(S.yaw),
+    telefon_egimi:S.tilt,pusula_derece:S.comp,sensor_durumu:{hareket:S.motionOK,konum:S.gpsOK},kayit_suresi_s:start?Math.round(t-start):0}}
+function sigHist(inp){
+  const d=SIG[inp.sinyal];if(!d)return{hata:'bilinmeyen sinyal'};
+  const w=Math.max(5,Math.min(3600,inp.saniye||60)),t=now();
+  const vals=[];for(const p of d.src){if(t-p.t<=w){const x=d.f(p);if(x!=null&&!isNaN(x))vals.push({o:p.t-t,x})}}
+  if(!vals.length)return{sinyal:inp.sinyal,birim:d.u,pencere_s:w,veri:'yok'};
+  let mn=Infinity,mx=-Infinity,sum=0;for(const v of vals){mn=Math.min(mn,v.x);mx=Math.max(mx,v.x);sum+=v.x}
+  const n=vals.length,step=Math.max(1,Math.ceil(n/24)),pts=[];
+  for(let i=0;i<n;i+=step){const seg=vals.slice(i,i+step);pts.push([Math.round(seg[0].o),r2(seg.reduce((a,b)=>a+b.x,0)/seg.length)])}
+  return{sinyal:inp.sinyal,birim:d.u,pencere_s:w,ornek_sayisi:n,ilk:r2(vals[0].x),son:r2(vals[n-1].x),min:r2(mn),max:r2(mx),ortalama:r2(sum/n),seri_saniye_once_ve_deger:pts}}
+function summary(){const t=now(),cnt={};EV.forEach(e=>cnt[e.type]=(cnt[e.type]||0)+1);
+  return{sure_dk:r1(start?(t-start)/60:0),mesafe_km:r2(trip.dist/1000),hareket_suresi_dk:r1(trip.moving/60),
+    ort_hareket_hizi_kmh:trip.moving>0?r1(trip.dist/trip.moving*3.6):null,max_hiz_kmh:r1(trip.maxSpd*3.6),durus_sayisi:trip.stops,
+    olay_sayilari:cnt,son_olaylar:EV.slice(-8).map(e=>({tur:e.type,kac_saniye_once:Math.round(t-e.t),tepe_ms2:r2(e.peak),tepe_g:r2(e.peak/9.81),hiz_kmh:r1(e.spd*3.6),konum:e.lat?[+e.lat.toFixed(5),+e.lon.toFixed(5)]:undefined})),
+    esikler:'sert olay: yatay ivme >3 m/s² en az 0,3 s, tür GPS hız değişiminden; yol darbesi: dikey ivme tepesi >4,5 m/s²'}}
+const TOOLS=[
+  {name:'anlik_durum',description:'Telefon sensörlerinin anlık değerleri: GPS hızı, konum doğruluğu, rakım, yön, yatay ivme, tahmini yanal ivme, yaw hızı, telefon eğimi, pusula, kayıt süresi.',input_schema:{type:'object',properties:{}}},
+  {name:'sinyal_gecmisi',description:'Bir sinyalin son N saniyedeki istatistikleri (ilk, son, min, max, ortalama) ve en fazla ~24 noktalık seyreltilmiş serisi. Trend ve değişim soruları için.',input_schema:{type:'object',properties:{sinyal:{type:'string',enum:Object.keys(SIG)},saniye:{type:'integer',description:'Geriye dönük pencere, 5–3600 s'}},required:['sinyal','saniye']}},
+  {name:'yolculuk_ozeti',description:'Kayıt başından beri süre, mesafe, hareket süresi, ortalama ve maksimum hız, duruş sayısı, tespit edilen olaylar (sert fren, sert hızlanma, sert viraj, ani hareket, yol darbesi) ve son olayların ayrıntısı.',input_schema:{type:'object',properties:{}}}
+];
+function runTool(name,input){try{if(name==='anlik_durum')return snapshot();if(name==='sinyal_gecmisi')return sigHist(input||{});if(name==='yolculuk_ozeti')return summary();return{hata:'bilinmeyen araç'}}catch(e){return{hata:String(e)}}}
+const SYSTEM=`Sen araç içinde çalışan bir sesli asistan prototipisin. Verilerin yalnızca sürücünün iPhone'undaki sensörlerden geliyor: GPS (konum, hız, rakım, doğruluk), ivmeölçer, jiroskop ve pusula. Bu sürümde araçtan (OBD/CAN) veri yok; motor, yakıt, sıcaklık gibi sorularda bunu kısaca söyle.
+Kurallar:
+- Cevapların sesli okunacak: Türkçe, 1-3 kısa cümle. Madde işareti, başlık, emoji, markdown kullanma. Sayıları okunur yaz, örneğin "saatte 54 kilometre", "0,3 g".
+- Sürücü araç kullanıyor olabilir: kısa ol, ekrana bakmasını isteme, riskli sürüşü teşvik etme.
+- Veriye dayanan her soruda önce araçları çağır, tahmin uydurma. Veri yoksa ya da GPS doğruluğu kötüyse bunu söyle.
+- İvmeler telefon tutucuda sabitse anlamlıdır; elde tutulan telefonda olay tespiti yanıltıcıdır. Yanal ivme, GPS hızı ile jiroskop dönüş hızının çarpımından tahmin edilir. 1 g yaklaşık 9,81 m/s².
+- Kullanıcı bir makine mühendisi; teknik soruda teknik terim kullanabilirsin ama kısa tut. Daha fazla ayrıntı isterse biraz uzatabilirsin.`;
+
+// ---------------- konuşma ----------------
+let hist=[],abortC=null,state='idle',gen=0,started=false;
+const LABEL={idle:'Konuş',listening:'Dinliyorum',thinking:'Düşünüyor',speaking:'Durdur'};
+function setState(s,msg){state=s;orb.dataset.s=s;orb.textContent=LABEL[s];if(msg!=null)$('status').textContent=msg}
+function addLog(cls,text){const d=document.createElement('div');d.className='m '+cls;d.textContent=text;const L=$('log');L.appendChild(d);while(L.children.length>80)L.removeChild(L.firstChild);L.scrollTop=L.scrollHeight;return d}
+function trimHist(){if(hist.length<=40)return;for(let i=hist.length-30;i<hist.length;i++){if(hist[i].role==='user'&&typeof hist[i].content==='string'){hist=hist.slice(i);return}}}
+function fixHist(){while(hist.length){const m=hist[hist.length-1];if(m.role==='user'||(Array.isArray(m.content)&&m.content.some(b=>b.type==='tool_use')))hist.pop();else break}}
+
+// seslendirme
+let ttsBuf='',ttsPending=0,ttsDone=true,voice=null;
+function pickVoice(){const vs=speechSynthesis.getVoices();voice=vs.find(v=>/^tr/i.test(v.lang)&&/enhanced|premium|gelişmiş/i.test(v.name))||vs.find(v=>/^tr/i.test(v.lang))||null}
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}else warn('Bu tarayıcı seslendirmeyi desteklemiyor.');
+function clean(s){return s.replace(/[*_#`>|]/g,'').replace(/\s+/g,' ').trim()}
+function speakQueue(s){s=clean(s);if(!s||!('speechSynthesis' in window))return;const u=new SpeechSynthesisUtterance(s);u.lang='tr-TR';if(voice)u.voice=voice;u.rate=1.05;const my=gen;ttsPending++;
+  if(state!=='speaking')setState('speaking','Konuşuyor — sözünü kesmek için dokunun');
+  let fin=false;u.onend=u.onerror=()=>{if(fin||my!==gen)return;fin=true;ttsPending--;maybeFinish()};speechSynthesis.speak(u)}
+function feedTTS(t){ttsBuf+=t;for(;;){const m=/[.!?…](\s)|\n/.exec(ttsBuf);if(!m)break;const end=m.index+m[0].length,s=ttsBuf.slice(0,end);if(clean(s).length<4&&m[0]!=='\n')break;ttsBuf=ttsBuf.slice(end);speakQueue(s)}}
+function flushTTS(){if(ttsBuf.trim())speakQueue(ttsBuf);ttsBuf=''}
+function maybeFinish(){if(ttsPending>0||!ttsDone||state==='listening')return;if(cfg.auto&&SR)startListen();else setState('idle','Hazır — konuşmak için dokunun')}
+function interrupt(){gen++;if(abortC){abortC.abort();abortC=null}if('speechSynthesis' in window)speechSynthesis.cancel();ttsPending=0;ttsBuf='';ttsDone=true}
+
+// konuşma tanıma
+let rec=null,listening=false,acc='',cur='',interim='',silT=null;
+function heard(){return (acc+' '+cur+' '+interim).replace(/\s+/g,' ').trim()}
+function startListen(){
+  if(!SR){setState('idle','Konuşma tanıma yok — yazarak sorun');return}
+  interrupt();acc='';cur='';interim='';listening=true;listenT0=now();
+  setState('listening','Dinliyorum… bitince kısa bir süre susun');$('live').textContent='';runRec();
+}
+function runRec(){
+  const r=new SR();rec=r;r.lang='tr-TR';r.interimResults=true;r.continuous=true;
+  r.onresult=e=>{if(rec!==r)return;let f='',im='';for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)f+=x[0].transcript+' ';else im+=x[0].transcript}cur=f;interim=im;$('live').textContent=heard();clearTimeout(silT);silT=setTimeout(commit,cfg.sil*1000)};
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){listening=false;setState('idle','Mikrofon izni yok');warn('Mikrofon ve konuşma tanıma izni gerekli: iPhone Ayarlar › Safari › Mikrofon, ayrıca Siri ve Dikte açık olmalı.')}};
+  r.onend=()=>{if(rec!==r)return;acc=heard();cur='';interim='';if(listening)setTimeout(()=>{if(listening&&rec===r)runRec()},60)};
+  try{r.start()}catch(e){}
+}
+function stopListen(){listening=false;clearTimeout(silT);const r=rec;rec=null;if(r){try{r.abort()}catch(e){}}}
+function commit(){const text=heard();if(!text||!listening)return;stopListen();$('live').textContent='';ask(text)}
+
+// Claude ile akış
+async function stream(el,my){
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:abortC.signal,headers:{'content-type':'application/json','x-api-key':cfg.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:cfg.model,max_tokens:800,system:SYSTEM,tools:TOOLS,messages:hist,stream:true})});
+  if(!res.ok){let m='HTTP '+res.status;try{const j=await res.json();if(j.error&&j.error.message)m+=' — '+j.error.message}catch(e){}if(res.status===401)m='API anahtarı geçersiz (401)';throw new Error(m)}
+  const rd=res.body.getReader(),dec=new TextDecoder();let buf='',stop=null;const blocks=[];
+  const handle=ev=>{switch(ev.type){
+    case 'content_block_start':{const b=ev.content_block;blocks[ev.index]=b.type==='text'?{type:'text',text:''}:b.type==='tool_use'?{type:'tool_use',id:b.id,name:b.name,input:{},_j:''}:null;break}
+    case 'content_block_delta':{const b=blocks[ev.index],d=ev.delta;if(!b)break;if(d.type==='text_delta'){b.text+=d.text;el.textContent+=d.text;if(my===gen)feedTTS(d.text);$('log').scrollTop=1e9}else if(d.type==='input_json_delta')b._j+=d.partial_json;break}
+    case 'content_block_stop':{const b=blocks[ev.index];if(b&&b.type==='tool_use'){try{b.input=b._j?JSON.parse(b._j):{}}catch(e){b.input={}}delete b._j}break}
+    case 'message_delta':if(ev.delta&&ev.delta.stop_reason)stop=ev.delta.stop_reason;break;
+    case 'error':throw new Error((ev.error&&ev.error.message)||'akış hatası');
+  }};
+  for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+    let i;while((i=buf.indexOf('\n\n'))>=0){const chunk=buf.slice(0,i);buf=buf.slice(i+2);
+      const line=chunk.split('\n').find(l=>l.startsWith('data:'));if(!line)continue;
+      let ev;try{ev=JSON.parse(line.slice(5))}catch(e){continue}handle(ev)}}
+  if(my===gen)flushTTS();
+  const out=blocks.filter(b=>b&&!(b.type==='text'&&!b.text));
+  return{blocks:out.length?out:[{type:'text',text:'…'}],stop};
+}
+async function ask(text){
+  text=text.trim();if(!text)return;
+  if(!cfg.key){$('setd').open=true;addLog('t','Önce Ayarlar’dan API anahtarını girin.');speakQueue('Önce ayarlardan API anahtarını girin.');return}
+  stopListen();interrupt();const my=gen;
+  addLog('u',text);hist.push({role:'user',content:text});trimHist();
+  setState('thinking','Düşünüyor…');ttsDone=false;
+  const el=addLog('a','');abortC=new AbortController();
+  try{
+    for(let i=0;i<6;i++){
+      const {blocks,stop}=await stream(el,my);
+      if(my!==gen)return;
+      hist.push({role:'assistant',content:blocks});
+      if(stop!=='tool_use')break;
+      const uses=blocks.filter(b=>b.type==='tool_use');
+      addLog('t','Veri okundu: '+uses.map(b=>b.name+(b.input&&b.input.sinyal?' ('+b.input.sinyal+')':'')).join(', '));
+      hist.push({role:'user',content:uses.map(b=>({type:'tool_result',tool_use_id:b.id,content:JSON.stringify(runTool(b.name,b.input))}))});
+      if(el.textContent&&!/\s$/.test(el.textContent))el.textContent+=' ';
+    }
+  }catch(e){
+    if(e.name==='AbortError'){const last=hist[hist.length-1];if(last&&last.role==='user')hist.push({role:'assistant',content:[{type:'text',text:(el.textContent||'')+' [kullanıcı sözünü kesti]'}]});return}
+    fixHist();el.textContent='Hata: '+e.message;if(my===gen)speakQueue('Bir hata oldu. Ayrıntı ekranda.');
+  }
+  if(my!==gen)return;
+  abortC=null;ttsDone=true;maybeFinish();
+}
+
+// başlatma
+let wl=null;
+async function lockScreen(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&started)lockScreen()});
+function boot(){
+  started=true;
+  try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
+  const asks=[];
+  try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)asks.push(DeviceMotionEvent.requestPermission().then(p=>{if(p!=='granted')warn('Hareket sensörü izni verilmedi.')}))}catch(e){}
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)asks.push(DeviceOrientationEvent.requestPermission())}catch(e){}
+  addEventListener('devicemotion',onMotion);addEventListener('deviceorientation',onOri);
+  if('geolocation' in navigator)navigator.geolocation.watchPosition(onPos,e=>warn('Konum alınamadı: '+e.message),{enableHighAccuracy:true,maximumAge:0,timeout:20000});else warn('Konum desteklenmiyor.');
+  lockScreen();resetData();
+  Promise.allSettled(asks).then(()=>setState('idle','Sensörler açık. Konuşmak için dokunun.'));
+}
+orb.onclick=()=>{
+  if(!started){boot();return}
+  if(state==='listening'){if(heard())commit();else{stopListen();setState('idle','Hazır — konuşmak için dokunun')}}
+  else startListen();
+};
+$('tf').onsubmit=e=>{e.preventDefault();const v=$('ti').value;$('ti').value='';if(!started)boot();ask(v)};
+$('reset').onclick=()=>{resetData();addLog('t','Sensör kaydı sıfırlandı.')};
+$('clear').onclick=()=>{interrupt();hist=[];$('log').textContent='';setState(started?'idle':'idle',started?'Hazır — konuşmak için dokunun':null);if(!started)orb.textContent='Başlat'};
+})();
+</script>
+</body>
+</html>
