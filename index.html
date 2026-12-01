@@ -54,6 +54,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .note{font-size:13px;color:var(--mute);margin:0}
 .warn{background:color-mix(in srgb,var(--acc) 14%,var(--panel));border:1px solid var(--acc);border-radius:12px;padding:10px 12px;font-size:14px}
 @media(max-width:400px){.gauges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[hidden]{display:none!important}
+.acts{display:grid;gap:8px}
+a.act{display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 16px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;font-size:18px;text-decoration:none;text-align:center;overflow-wrap:anywhere}
+.media{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.mh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.mh span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ytw iframe,#mapf{display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;border-radius:10px}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;display:grid;gap:10px;margin:0}
+legend{font-size:14px;font-weight:600;padding:0 4px}
+#sps{font-size:14px}
 </style>
 </head>
 <body>
@@ -64,6 +74,12 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <button id="orb" data-s="idle">Başlat</button>
   <div id="status">Sensörleri açmak için dokunun</div>
   <div id="live"></div>
+</div>
+<div id="acts" class="acts" hidden></div>
+<div id="media" class="media" hidden>
+  <div class="mh"><span id="mt"></span><button type="button" id="mclose">Kapat</button></div>
+  <div id="ytw" hidden><div id="yt"></div></div>
+  <iframe id="mapf" hidden title="Harita önizlemesi" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
 </div>
 <div class="gauges">
   <div class="g"><b id="gSpd">–</b><span>km/sa</span></div>
@@ -80,11 +96,25 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <label>Model<select id="model"><option value="claude-haiku-5-5">Haiku 5.5 — hızlı</option><option value="claude-sonnet-5-5">Sonnet 5.5 — daha derin</option></select></label>
     <label>IFTTT Webhooks anahtarı<input id="ifk" type="password" placeholder="IFTTT › Webhooks › Documentation" autocomplete="off"></label>
     <label>IFTTT olayları — her satıra: olay_adi = ne yapar<textarea id="ife" rows="4" placeholder="salon_isik_ac = Salon ışığını aç&#10;salon_isik_kapat = Salon ışığını kapat"></textarea></label>
+    <fieldset><legend>Spotify</legend>
+      <label>Client ID<input id="spid" type="text" placeholder="developer.spotify.com › Dashboard › uygulamanız" autocomplete="off" spellcheck="false"></label>
+      <div class="row"><button type="button" id="splogin">Spotify’a bağlan</button><button type="button" id="splogout">Bağlantıyı kes</button><span id="sps"></span></div>
+      <p class="note">Spotify uygulamasında Redirect URI olarak tam şunu ekleyin: <b id="spredir"></b> · Çalma kontrolü Spotify Premium ister.</p>
+    </fieldset>
+    <fieldset><legend>YouTube</legend>
+      <label>YouTube Data API v3 anahtarı (isteğe bağlı)<input id="ytk" type="password" placeholder="AIza…" autocomplete="off"></label>
+      <p class="note">Anahtar varsa video sayfada aranıp oynatılır; yoksa YouTube araması açılır. Anahtarı Google Cloud’da HTTP referrer kısıtıyla bu adrese sınırlayın.</p>
+    </fieldset>
+    <fieldset><legend>Haritalar</legend>
+      <label>Navigasyon uygulaması<select id="mapapp"><option value="google">Google Haritalar</option><option value="apple">Apple Haritalar</option></select></label>
+      <label>Google Maps Embed API anahtarı (isteğe bağlı önizleme)<input id="mapk" type="password" placeholder="AIza…" autocomplete="off"></label>
+      <p class="note">Rota ve yer arama anahtarsız çalışır; anahtar yalnızca sayfa içi harita önizlemesi içindir.</p>
+    </fieldset>
     <label>Konuşmanız bitti saymadan önce bekleme: <span id="silv"></span> sn<input id="sil" type="range" min="0.6" max="3" step="0.1"></label>
     <label class="row"><input id="auto" type="checkbox"> Cevaptan sonra otomatik dinlemeye geç</label>
     <div class="row"><button type="button" id="iftest">IFTTT testi: isik_ac</button></div>
     <div class="row"><button type="button" id="reset">Sensör kaydını sıfırla</button><button type="button" id="clear">Sohbeti temizle</button></div>
-    <p class="note">Anahtar yalnızca bu telefonun tarayıcısında saklanır ve doğrudan Anthropic'e gönderilir. Bu sayfa kişisel deneme içindir; anahtarınızı başkasıyla paylaşmayın.</p>
+    <p class="note">Anahtarlar yalnızca bu telefonun tarayıcısında saklanır ve doğrudan ilgili servise (Anthropic, Spotify, Google) gönderilir. Bu sayfa kişisel deneme içindir; anahtarınızı başkasıyla paylaşmayın.</p>
   </div>
 </details>
 <p class="note">Telefon tutucuda sabit ve ekran açık kalmalı. Sürüş sırasında ekranla uğraşmayın; konuşmayı sesle yönetin. Asistan konuşurken sözünü kesmek için halkaya dokunun.</p>
@@ -222,8 +252,163 @@ const TOOLS=[
   {name:'yolculuk_ozeti',description:'Kayıt başından beri süre, mesafe, hareket süresi, ortalama ve maksimum hız, duruş sayısı, tespit edilen olaylar (sert fren, sert hızlanma, sert viraj, ani hareket, yol darbesi) ve son olayların ayrıntısı.',input_schema:{type:'object',properties:{}}}
 ];
 function iftttEvents(){return cfg.ife.split('\n').map(l=>{const i=l.indexOf('=');return{name:(i<0?l:l.slice(0,i)).trim(),desc:i<0?'':l.slice(i+1).trim()}}).filter(e=>/^[A-Za-z0-9_-]+$/.test(e.name))}
-function tools(){const ev=iftttEvents();if(!cfg.ifk||!ev.length)return TOOLS;
-  return TOOLS.concat([{name:'ifttt_tetikle',description:'Kullanıcının IFTTT otomasyonlarını tetikler (ör. evdeki Philips Hue ışıkları). Yalnızca kullanıcı açıkça istediğinde çağır. Tanımlı olaylar: '+ev.map(e=>e.name+' = '+(e.desc||'açıklama yok')).join('; '),input_schema:{type:'object',properties:{olay:{type:'string',enum:ev.map(e=>e.name)}},required:['olay']}}])}
+function tools(){const ev=iftttEvents(),out=TOOLS.concat([MAP_TOOL,YT_TOOL]);
+  if(spOn())out.push(SP_TOOL);
+  if(cfg.ifk&&ev.length)out.push({name:'ifttt_tetikle',description:'Kullanıcının IFTTT otomasyonlarını tetikler (ör. evdeki Philips Hue ışıkları). Yalnızca kullanıcı açıkça istediğinde çağır. Tanımlı olaylar: '+ev.map(e=>e.name+' = '+(e.desc||'açıklama yok')).join('; '),input_schema:{type:'object',properties:{olay:{type:'string',enum:ev.map(e=>e.name)}},required:['olay']}});
+  return out}
+
+// ---------------- entegrasyonlar: Haritalar, YouTube, Spotify ----------------
+const enc=encodeURIComponent;
+// iOS Safari, kullanıcı dokunuşu olmadan başka uygulama/sekme açılmasına izin vermez.
+// Bu yüzden dış uygulama gerektiren işlemler büyük bir düğme olarak sunulur; sayfa (sensörler) açık kalır.
+function offer(label,url){
+  const A=$('acts'),a=document.createElement('a');a.className='act';a.href=url;a.target='_blank';a.rel='noopener';a.textContent=label;
+  a.onclick=()=>setTimeout(()=>{a.remove();if(!A.children.length)A.hidden=true},400);
+  A.prepend(a);while(A.children.length>3)A.lastChild.remove();A.hidden=false;
+}
+function showMedia(kind,title){$('media').hidden=false;$('mt').textContent=title||'';$('ytw').hidden=kind!=='yt';$('mapf').hidden=kind!=='map';if(kind!=='yt'&&ytP)try{ytP.pauseVideo()}catch(e){}}
+$('mclose').onclick=()=>{if(ytP)try{ytP.pauseVideo()}catch(e){}$('mapf').removeAttribute('src');$('media').hidden=true};
+function lastFix(){const p=G[G.length-1];return p&&now()-p.t<120&&p.acc<200?p:null}
+
+// Haritalar: anahtarsız URL şeması (Google Maps URLs / Apple Maps links); isteğe bağlı Embed API önizlemesi
+const MODES={driving:['driving','d'],walking:['walking','w'],transit:['transit','r'],bicycling:['bicycling','d']};
+const MAP_TOOL={name:'harita',description:'Navigasyon. islem=rota: hedefe yol tarifi/navigasyon hazırlar. islem=ara: yakındaki yer arar (ör. "benzin istasyonu", "otopark"). Telefonun harita uygulamasını açmak için sürücünün ekrandaki turuncu düğmeye bir kez dokunması gerekir. Trafik süresi veya mesafe döndürmez.',
+  input_schema:{type:'object',properties:{islem:{type:'string',enum:['rota','ara']},hedef:{type:'string',description:'Adres, yer adı veya arama ifadesi; Türkçe olabilir. Mümkünse şehir/ilçe ekle.'},ulasim:{type:'string',enum:Object.keys(MODES),description:'Varsayılan driving'},ara_noktalar:{type:'array',items:{type:'string'},description:'Yalnızca Google Haritalar; en fazla 3'}},required:['islem','hedef']}};
+function mapTool(inp){
+  const q=String(inp.hedef||'').trim();if(!q)return{hata:'hedef boş'};
+  const m=MODES[inp.ulasim]||MODES.driving,p=lastFix(),rota=inp.islem==='rota',apple=cfg.mapapp==='apple';
+  let url;
+  if(apple)url=rota?'https://maps.apple.com/?daddr='+enc(q)+'&dirflg='+m[1]:'https://maps.apple.com/?q='+enc(q)+(p?'&sll='+p.lat.toFixed(5)+','+p.lon.toFixed(5):'');
+  else if(rota){url='https://www.google.com/maps/dir/?api=1&destination='+enc(q)+'&travelmode='+m[0]+'&dir_action=navigate';
+    const wp=(inp.ara_noktalar||[]).map(String).filter(Boolean).slice(0,3);if(wp.length)url+='&waypoints='+wp.map(enc).join('%7C')}
+  else url='https://www.google.com/maps/search/?api=1&query='+enc(q);
+  const app=apple?'Apple Haritalar':'Google Haritalar';
+  offer((rota?'Navigasyonu başlat: ':'Haritada göster: ')+q+' ›',url);
+  addLog('t',app+' hazır: '+q);
+  let onizleme=false;
+  if(cfg.mapk){const b='https://www.google.com/maps/embed/v1/',k='key='+enc(cfg.mapk)+'&language=tr&region=TR';
+    $('mapf').src=rota&&p?b+'directions?'+k+'&origin='+p.lat.toFixed(5)+','+p.lon.toFixed(5)+'&destination='+enc(q)+'&mode='+m[0]:b+'search?'+k+'&q='+enc(q)+(p?'&center='+p.lat.toFixed(5)+','+p.lon.toFixed(5)+'&zoom=13':'');
+    showMedia('map',q);onizleme=true}
+  return{durum:'hazır',uygulama:app,hedef:q,ulasim:m[0],sayfa_ici_onizleme:onizleme,
+    not:'Uygulamayı açmak için sürücü ekrandaki turuncu "'+(rota?'Navigasyonu başlat':'Haritada göster')+'" düğmesine bir kez dokunmalı. Hedefin doğru olduğunu tek cümleyle teyit et.'}
+}
+
+// YouTube: Data API v3 arama + IFrame Player API; anahtar yoksa YouTube araması bağlantısı
+let ytP=null,ytLoad=null;
+const YT_TOOL={name:'youtube',description:'YouTube. islem=oynat: sorguyla video arar ve sayfa içi oynatıcıda çalar (anahtar yoksa YouTube araması için düğme sunar). Sürüş sırasında yalnızca ses amaçlı (müzik, podcast, haber) kullan; video izlemeyi önerme. Diğer işlemler oynatıcıyı kontrol eder.',
+  input_schema:{type:'object',properties:{islem:{type:'string',enum:['oynat','duraklat','devam','kapat']},sorgu:{type:'string'}},required:['islem']}};
+function ytApi(){if(ytLoad)return ytLoad;ytLoad=new Promise((res,rej)=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{ytLoad=null;rej(new Error('YouTube oynatıcısı yüklenemedi'))};document.head.appendChild(s)});return ytLoad}
+function unent(s){const t=document.createElement('textarea');t.innerHTML=s;return t.value}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function ytSearch(q){
+  const r=await fetch('https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({part:'snippet',type:'video',maxResults:'5',videoEmbeddable:'true',safeSearch:'moderate',regionCode:'TR',relevanceLanguage:'tr',q,key:cfg.ytk}));
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('YouTube API: '+((j.error&&j.error.message)||'HTTP '+r.status));
+  return (j.items||[]).map(i=>({id:i.id.videoId,baslik:unent(i.snippet.title),kanal:unent(i.snippet.channelTitle)}))}
+async function ytTool(inp){
+  const op=inp.islem;
+  if(op!=='oynat'){if(!ytP)return{hata:'oynatıcı açık değil'};
+    if(op==='duraklat')ytP.pauseVideo();else if(op==='devam')ytP.playVideo();else{ytP.pauseVideo();$('media').hidden=true}
+    return{durum:'tamam',islem:op}}
+  const q=String(inp.sorgu||'').trim();if(!q)return{hata:'sorgu boş'};
+  if(!cfg.ytk){offer('YouTube’da ara: '+q+' ›','https://www.youtube.com/results?search_query='+enc(q));
+    return{durum:'anahtar yok',not:'YouTube Data API anahtarı tanımlı değil; sürücü turuncu düğmeye dokunursa YouTube araması açılır.'}}
+  const list=await ytSearch(q);if(!list.length)return{durum:'sonuç yok',sorgu:q};
+  const v=list[0];showMedia('yt',v.baslik+' · '+v.kanal);
+  try{await ytApi()}catch(e){$('media').hidden=true;offer('YouTube’da aç: '+v.baslik+' ›','https://www.youtube.com/watch?v='+v.id);return{durum:'sayfa içi oynatıcı yüklenemedi',video:v,not:'Sürücü turuncu düğmeye dokunursa video YouTube uygulamasında açılır.'}}
+  if(!ytP)ytP=await Promise.race([new Promise(res=>{const pl=new YT.Player('yt',{videoId:v.id,playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:()=>{try{pl.playVideo()}catch(e){}res(pl)}}})}),wait(8000).then(()=>{throw new Error('oynatıcı zaman aşımı')})]);
+  else ytP.loadVideoById(v.id);
+  await wait(2500);
+  const st=ytP.getPlayerState?ytP.getPlayerState():-1,playing=st===1||st===3;
+  if(!playing)offer('YouTube’da aç: '+v.baslik+' ›','https://www.youtube.com/watch?v='+v.id);
+  addLog('t','YouTube: '+v.baslik);
+  return{durum:playing?'çalıyor':'yüklendi, otomatik oynatma engellenmiş olabilir',video:v,diger_sonuclar:list.slice(1).map(x=>x.baslik),
+    not:playing?undefined:'iOS sesli otomatik oynatmayı engelleyebilir; sürücü oynatıcıya veya turuncu düğmeye dokunmalı.'}
+}
+
+// Spotify: Authorization Code + PKCE (istemci sırrı yok, statik sayfada çalışır) + Web API çalma kontrolü
+const SP_SCOPES='user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private';
+const REDIR=location.origin+location.pathname;
+const SP={tok:store.get('sp_tok',''),ref:store.get('sp_ref',''),exp:+store.get('sp_exp','0')};
+const spOn=()=>!!(cfg.spid&&SP.ref);
+function spSave(){store.set('sp_tok',SP.tok);store.set('sp_ref',SP.ref);store.set('sp_exp',SP.exp);spStatus()}
+function spStatus(m){$('sps').textContent=m||(spOn()?'Bağlı':'Bağlı değil')}
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function spLogin(){
+  if(!cfg.spid){spStatus('Önce Client ID girin');return}
+  if(!crypto.subtle){spStatus('Bu bağlam PKCE için güvenli değil (HTTPS gerekli)');return}
+  const ver=b64u(crypto.getRandomValues(new Uint8Array(48))),st=b64u(crypto.getRandomValues(new Uint8Array(12)));
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
+  store.set('sp_ver',ver);store.set('sp_state',st);
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({response_type:'code',client_id:cfg.spid,scope:SP_SCOPES,redirect_uri:REDIR,code_challenge_method:'S256',code_challenge:ch,state:st});
+}
+async function spToken(params){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.spid,...params})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(params.grant_type==='refresh_token'&&j.error==='invalid_grant'){SP.ref='';SP.tok='';spSave()}throw new Error('Spotify oturumu: '+(j.error_description||j.error||'HTTP '+r.status))}
+  SP.tok=j.access_token;SP.exp=Date.now()+((j.expires_in||3600)-60)*1000;if(j.refresh_token)SP.ref=j.refresh_token;spSave()}
+async function spCallback(){
+  const q=new URLSearchParams(location.search);if(!q.has('code')&&!q.has('error'))return;
+  history.replaceState(null,'',REDIR);$('setd').open=true;
+  if(q.has('error')){spStatus('Spotify izni verilmedi: '+q.get('error'));return}
+  if(q.get('state')!==store.get('sp_state','')){spStatus('Spotify dönüşü doğrulanamadı (state)');return}
+  try{await spToken({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIR,code_verifier:store.get('sp_ver','')});store.set('sp_ver','');addLog('t','Spotify bağlandı.')}
+  catch(e){spStatus(e.message)}}
+async function spApi(path,opt={}){
+  if(!spOn())throw new Error('Spotify bağlı değil');
+  if(!SP.tok||Date.now()>SP.exp)await spToken({grant_type:'refresh_token',refresh_token:SP.ref});
+  const r=await fetch('https://api.spotify.com/v1'+path,{method:opt.method||'GET',headers:Object.assign({authorization:'Bearer '+SP.tok},opt.body?{'content-type':'application/json'}:{}),body:opt.body?JSON.stringify(opt.body):undefined});
+  if(r.status===204||r.status===202)return{};
+  const txt=await r.text();let j={};try{j=txt?JSON.parse(txt):{}}catch(e){}
+  if(!r.ok){const e=new Error((j.error&&j.error.message)||'HTTP '+r.status);e.status=r.status;e.reason=j.error&&j.error.reason;throw e}
+  return j}
+// Aktif cihaz yoksa (404 / NO_ACTIVE_DEVICE) telefondaki Spotify uygulamasına aktarıp tekrar dener
+async function spCmd(method,path,body){
+  try{return await spApi(path,{method,body})}catch(e){
+    if(e.status===403&&/premium/i.test(e.reason||e.message))throw new Error('Çalma kontrolü Spotify Premium gerektiriyor');
+    if(e.status!==404)throw e;
+    const ds=((await spApi('/me/player/devices')).devices||[]).filter(d=>!d.is_restricted);
+    const d=ds.find(x=>x.type==='Smartphone')||ds[0];
+    if(!d){offer('Spotify’ı aç ›','https://open.spotify.com/');throw new Error('Aktif Spotify cihazı yok. Telefonda Spotify uygulamasını açıp bu sayfaya dönmek gerekiyor; turuncu düğme Spotify’ı açar.')}
+    return await spApi(path+(path.includes('?')?'&':'?')+'device_id='+enc(d.id),{method,body})}}
+const SP_TYPES={sarki:'track',calma_listesi:'playlist',album:'album',sanatci:'artist'};
+const SP_TOOL={name:'spotify',description:'Kullanıcının Spotify hesabında çalma kontrolü (telefondaki Spotify uygulamasında çalar). islem=cal: sorgu ve tur ile arayıp ilk sonucu çalar; sorgu yoksa kaldığı yerden devam eder. islem=listelerim: kullanıcının çalma listelerini döndürür. simdi_calan: çalan parça ve cihaz. ses: 0–100.',
+  input_schema:{type:'object',properties:{islem:{type:'string',enum:['cal','duraklat','devam','sonraki','onceki','ses','karistir','simdi_calan','listelerim']},sorgu:{type:'string'},tur:{type:'string',enum:Object.keys(SP_TYPES),description:'Varsayılan sarki'},ses_yuzde:{type:'integer'},acik:{type:'boolean',description:'karistir için'}},required:['islem']}};
+async function spTool(inp){
+  const op=inp.islem;
+  switch(op){
+    case 'duraklat':await spCmd('PUT','/me/player/pause');return{durum:'duraklatıldı'};
+    case 'devam':await spCmd('PUT','/me/player/play');return{durum:'çalıyor'};
+    case 'sonraki':await spCmd('POST','/me/player/next');return{durum:'sonraki parça'};
+    case 'onceki':await spCmd('POST','/me/player/previous');return{durum:'önceki parça'};
+    case 'ses':{const v=Math.max(0,Math.min(100,Math.round(inp.ses_yuzde??50)));await spCmd('PUT','/me/player/volume?volume_percent='+v);return{durum:'ses ayarlandı',ses_yuzde:v,not:'iOS cihazlarda Spotify uzaktan ses ayarına izin vermeyebilir.'}}
+    case 'karistir':{const on=inp.acik!==false;await spCmd('PUT','/me/player/shuffle?state='+on);return{durum:on?'karışık açık':'karışık kapalı'}}
+    case 'simdi_calan':{const j=await spApi('/me/player');if(!j||!j.item)return{durum:'şu an çalan yok'};
+      return{caliyor:j.is_playing,parca:j.item.name,sanatci:(j.item.artists||[]).map(a=>a.name).join(', '),album:j.item.album&&j.item.album.name,cihaz:j.device&&j.device.name,ilerleme_s:Math.round((j.progress_ms||0)/1000),sure_s:Math.round((j.item.duration_ms||0)/1000)}}
+    case 'listelerim':{const j=await spApi('/me/playlists?limit=30');return{listeler:(j.items||[]).filter(Boolean).map(p=>p.name)}}
+    case 'cal':{
+      const q=String(inp.sorgu||'').trim();if(!q){await spCmd('PUT','/me/player/play');return{durum:'çalıyor'}}
+      const ty=SP_TYPES[inp.tur]||'track';
+      if(ty==='playlist'){const mine=((await spApi('/me/playlists?limit=50')).items||[]).filter(Boolean).find(p=>p.name.toLocaleLowerCase('tr')===q.toLocaleLowerCase('tr'));
+        if(mine){await spCmd('PUT','/me/player/play',{context_uri:mine.uri});addLog('t','Spotify: '+mine.name);return{durum:'çalıyor',calma_listesi:mine.name,kaynak:'kullanıcının listesi'}}}
+      const j=await spApi('/search?'+new URLSearchParams({q,type:ty,limit:'5',market:'from_token'}));
+      const it=((j[ty+'s']||{}).items||[]).filter(Boolean)[0];if(!it)return{durum:'sonuç yok',sorgu:q};
+      await spCmd('PUT','/me/player/play',ty==='track'?{uris:[it.uri]}:{context_uri:it.uri});
+      const who=(it.artists||[]).map(a=>a.name).join(', ')||(it.owner&&it.owner.display_name)||'';
+      addLog('t','Spotify: '+it.name+(who?' · '+who:''));
+      return{durum:'çalıyor',tur:inp.tur||'sarki',ad:it.name,sahibi_veya_sanatci:who}}
+  }
+  return{hata:'bilinmeyen işlem'}}
+
+// ayarlar
+cfg.spid=store.get('spid','');cfg.ytk=store.get('ytk','');cfg.mapapp=store.get('mapapp','google');cfg.mapk=store.get('mapk','');
+$('spid').value=cfg.spid;$('ytk').value=cfg.ytk;$('mapapp').value=cfg.mapapp;$('mapk').value=cfg.mapk;$('spredir').textContent=REDIR;
+$('spid').oninput=e=>{cfg.spid=e.target.value.trim();store.set('spid',cfg.spid);spStatus()};
+$('ytk').oninput=e=>{cfg.ytk=e.target.value.trim();store.set('ytk',cfg.ytk)};
+$('mapapp').onchange=e=>{cfg.mapapp=e.target.value;store.set('mapapp',cfg.mapapp)};
+$('mapk').oninput=e=>{cfg.mapk=e.target.value.trim();store.set('mapk',cfg.mapk)};
+$('splogin').onclick=spLogin;
+$('splogout').onclick=()=>{SP.tok='';SP.ref='';SP.exp=0;spSave()};
+spStatus();spCallback();
 async function fireIfttt(olay){
   if(!iftttEvents().some(e=>e.name===olay))return{hata:'tanımsız olay: '+olay};
   const url='https://maker.ifttt.com/trigger/'+encodeURIComponent(olay)+'/with/key/'+encodeURIComponent(cfg.ifk);
@@ -231,7 +416,10 @@ async function fireIfttt(olay){
     addLog('t','IFTTT tetiklendi: '+olay);
     return{durum:'istek gönderildi',olay,not:'Tarayıcı IFTTT yanıtını okuyamıyor; işlem birkaç saniye içinde gerçekleşmeli.'}}
   catch(e){return{hata:'istek gönderilemedi: '+e.message}}}
-function runTool(name,input){try{if(name==='ifttt_tetikle')return fireIfttt(input&&input.olay);if(name==='anlik_durum')return snapshot();if(name==='sinyal_gecmisi')return sigHist(input||{});if(name==='yolculuk_ozeti')return summary();return{hata:'bilinmeyen araç'}}catch(e){return{hata:String(e)}}}
+async function runTool(name,input){input=input||{};try{
+  if(name==='ifttt_tetikle')return await fireIfttt(input.olay);if(name==='anlik_durum')return snapshot();if(name==='sinyal_gecmisi')return sigHist(input);if(name==='yolculuk_ozeti')return summary();
+  if(name==='harita')return mapTool(input);if(name==='youtube')return await ytTool(input);if(name==='spotify')return await spTool(input);
+  return{hata:'bilinmeyen araç'}}catch(e){return{hata:e&&e.message?e.message:String(e)}}}
 const SYSTEM=`Sen araç içinde çalışan bir sesli asistan prototipisin. Verilerin yalnızca sürücünün iPhone'undaki sensörlerden geliyor: GPS (konum, hız, rakım, doğruluk), ivmeölçer, jiroskop ve pusula. Bu sürümde araçtan (OBD/CAN) veri yok; motor, yakıt, sıcaklık gibi sorularda bunu kısaca söyle.
 Kurallar:
 - Cevapların sesli okunacak: Türkçe, 1-3 kısa cümle. Madde işareti, başlık, emoji, markdown kullanma. Sayıları okunur yaz, örneğin "saatte 54 kilometre", "0,3 g".
@@ -239,6 +427,8 @@ Kurallar:
 - Veriye dayanan her soruda önce araçları çağır, tahmin uydurma. Veri yoksa ya da GPS doğruluğu kötüyse bunu söyle.
 - İvmeler telefon tutucuda sabitse anlamlıdır; elde tutulan telefonda olay tespiti yanıltıcıdır. Yanal ivme, GPS hızı ile jiroskop dönüş hızının çarpımından tahmin edilir. 1 g yaklaşık 9,81 m/s².
 - ifttt_tetikle aracı tanımlıysa ev otomasyonunu (ışıklar vb.) yalnızca kullanıcı açıkça istediğinde tetikle; istek belirsizse hangi olayı kastettiğini sor. Tetikledikten sonra ne yaptığını tek cümleyle söyle.
+- harita aracı navigasyon ve yakın yer araması hazırlar. Tarayıcı kısıtı nedeniyle harita uygulaması ancak sürücü ekrandaki turuncu düğmeye bir kez dokununca açılır; bunu tek kısa cümleyle söyle. Hedef belirsizse (aynı adda birden çok yer) kısaca sor.
+- Müzik isteğinde spotify aracı tanımlıysa onu kullan; değilse youtube aracını kullan. Sürüş sırasında video izlemeyi önerme; YouTube'u ses (müzik, podcast, haber) için kullan. Çalmaya başlayınca ne çaldığını tek cümleyle söyle; araç hata döndürürse nedenini kısaca aktar.
 - Kullanıcı bir makine mühendisi; teknik soruda teknik terim kullanabilirsin ama kısa tut. Daha fazla ayrıntı isterse biraz uzatabilirsin.`;
 
 // ---------------- konuşma ----------------
